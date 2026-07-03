@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Custom Tetris Game</title>
+    <style>
+        body {
+            background-color: #1a1a24;
+            color: #ffffff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        h1 {
+            margin: 10px 0;
+            font-weight: 400;
+            letter-spacing: 2px;
+            color: #00e6ff;
+            text-shadow: 0 0 10px rgba(0, 230, 255, 0.5);
+        }
+
+        #game-container {
+            display: flex;
+            gap: 20px;
+            background: #252538;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+            border: 1px solid #3d3d5c;
+        }
+
+        #canvas-container {
+            position: relative;
+        }
+
+        canvas {
+            border: 2px solid #3d3d5c;
+            background-color: #0f0f1a;
+            display: block;
+        }
+
+        #sidebar {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            width: 160px;
+        }
+
+        .box {
+            background: #151522;
+            border: 1px solid #3d3d5c;
+            border-radius: 5px;
+            padding: 15px;
+            text-align: center;
+        }
+
+        .box h2 {
+            margin: 0 0 10px 0;
+            font-size: 14px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #aaa;
+        }
+
+        #next-canvas {
+            background: #0f0f1a;
+            border: 1px solid #2d2d44;
+            margin: 0 auto;
+            display: block;
+        }
+
+        #score-board {
+            font-size: 24px;
+            font-weight: bold;
+            color: #ff007f;
+            text-shadow: 0 0 8px rgba(255, 0, 127, 0.5);
+            margin: 5px 0 0 0;
+        }
+
+        .stat-val {
+            font-size: 18px;
+            color: #fff;
+            margin-top: 5px;
+        }
+
+        #controls-info {
+            font-size: 11px;
+            color: #888;
+            line-height: 1.4;
+            text-align: left;
+        }
+
+        #game-overlay {
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 240px;
+            height: 480px;
+            background: rgba(15, 15, 26, 0.85);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+        }
+
+        button {
+            background: #00e6ff;
+            color: #000;
+            border: none;
+            padding: 10px 20px;
+            font-size: 16px;
+            font-weight: bold;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 0 10px rgba(0, 230, 255, 0.3);
+        }
+
+        button:hover {
+            background: #fff;
+            box-shadow: 0 0 15px rgba(255, 255, 255, 0.8);
+            transform: scale(1.05);
+        }
+    </style>
+</head>
+<body>
+
+    <h1>CUSTOM TETRIS</h1>
+
+    <div id="game-container">
+        <div id="canvas-container">
+            <canvas id="tetris" width="240" height="480"></canvas>
+            
+            <div id="game-overlay">
+                <h2 id="overlay-text" style="margin-bottom: 20px; color: #fff;">TETRIS</h2>
+                <button id="start-btn">GIOCA</button>
+            </div>
+        </div>
+
+        <div id="sidebar">
+            <div class="box">
+                <h2>Prossimo</h2>
+                <canvas id="next" width="96" height="96"></canvas>
+            </div>
+
+            <div class="box">
+                <h2>Punteggio</h2>
+                <div id="score-board">0</div>
+                
+                <h2 style="margin-top: 15px; margin-bottom: 0;">Linee</h2>
+                <div id="lines-count" class="stat-val">0</div>
+            </div>
+
+            <div class="box" id="controls-info">
+                <strong>Comandi:</strong><br>
+                Freccia Fx/Dx: Muovi<br>
+                Freccia Giù: Rallenta/Giù<br>
+                Freccia Su: Ruota<br>
+                Spazio: Caduta immediata
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('tetris');
+        const context = canvas.getContext('2d');
+        context.scale(24, 24); // 10x20 griglia (240x480)
+
+        const nextCanvas = document.getElementById('next');
+        const nextContext = nextCanvas.getContext('2d');
+        nextContext.scale(24, 24);
+
+        // Definizione esatta dei pezzi dall'immagine fornita dall'utente
+        // Con i rispettivi colori associati.
+        const PIECES = {
+            'I': { matrix: [[0,1,0,0],[0,1,0,0],[0,1,0,0],[0,1,0,0]], color: '#ff9900' }, // Arancione verticale
+            'Z_purple': { matrix: [[0,2,0],[2,2,0],[2,0,0]], color: '#a000ff' },         // Viola a incastro invertito / Z
+            'S_green': { matrix: [[0,3,0],[3,3,0],[3,0,0]], color: '#73e673' },          // Verde (Specchiato o S a 3 blocchi/gradino)
+            'L_red': { matrix: [[4,4,0],[0,4,0],[0,4,0]], color: '#ff0000' },             // Rosso a L rovesciata
+            'L_yellow': { matrix: [[5,5,0],[0,5,0],[0,0,0]], color: '#ffff99' },          // Giallo paglierino angolare/corto (3 blocchi)
+            'O': { matrix: [[6,6],[6,6]], color: '#ffff00' },                             // Quadrato classico 2x2 Giallo
+            'T': { matrix: [[0,7,0],[7,7,7],[0,0,0]], color: '#add8e6' },                 // T azzurro chiaro
+            'J_grey': { matrix: [[0,8,0],[0,8,0],[8,8,0]], color: '#b3b3b3' },            // Grigio a J / specchiato
+            'Corner_blue': { matrix: [[0,9,0],[9,9,0],[0,0,0]], color: '#80e5ff' }       // Celeste angolare (3 blocchi)
+        };
+
+        const PIECE_TYPES = Object.keys(PIECES);
+
+        function createMatrix(w, h) {
+            const matrix = [];
+            while (h--) {
+                matrix.push(new Array(w).fill(0));
+            }
+            return matrix;
+        }
+
+        function collide(arena, player) {
+            const [m, o] = [player.matrix, player.pos];
+            for (let y = 0; y < m.length; ++y) {
+                for (let x = 0; x < m[y].length; ++x) {
+                    if (m[y][x] !== 0 &&
+                       (arena[y + o.y] &&
+                        arena[y + o.y][x + o.x]) !== 0) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        function merge(arena, player) {
+            player.matrix.forEach((row, y) => {
+                row.forEach((value, x) => {
+                    if (value !== 0) {
+                        arena[y + player.pos.y][x + player.pos.x] = player.colorIndex;
+                    }
+                });
+            });
+        }
+
+        function rotate(matrix, dir) {
+            for (let y = 0; y < matrix.length; ++y) {
+                for (let x = 0; x < y; ++x) {
+                    [
+                        matrix[x][y],
+                        matrix[y][x],
+                    ] = [
+                        matrix[y][x],
+                        matrix[x][y],
+                    ];
+                }
+            }
+            if (dir > 0) {
+                matrix.forEach(row => row.reverse());
+            } else {
+                matrix.reverse();
+            }
+        }
+
+        // Gestione dei colori dinamica indicizzata
+        const colorPalette = [null];
+        PIECE_TYPES.forEach(type => colorPalette.push(PIECES[type].color));
+
+        function drawMatrix(matrix, offset, ctx) {
+            matrix.forEach((row, y) => {
+                row.forEach((value, x) => {
+                    if (value !== 0) {
+                        ctx.fillStyle = colorPalette[value];
+                        ctx.fillRect(x + offset.x, y + offset.y, 1, 1);
+                        
+                        // Bordi dei blocchi per un look pulito
+                        ctx.strokeStyle = '#0f0f1a';
+                        ctx.lineWidth = 0.05;
+                        ctx.strokeRect(x + offset.x, y + offset.y, 1, 1);
+                    }
+                });
+            });
+        }
+
+        function draw() {
+            context.fillStyle = '#0f0f1a';
+            context.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Disegna griglia di sfondo sottile
+            context.strokeStyle = '#1d1d2d';
+            context.lineWidth = 0.02;
+            for(let i = 0; i < 10; i++) {
+                context.beginPath(); context.moveTo(i, 0); context.lineTo(i, 20); context.stroke();
+            }
+            for(let j = 0; j < 20; j++) {
+                context.beginPath(); context.moveTo(0, j); context.lineTo(10, j); context.stroke();
+            }
+
+            drawMatrix(arena, {x: 0, y: 0}, context);
+            drawMatrix(player.matrix, player.pos, context);
+        }
+
+        function drawNext() {
+            nextContext.fillStyle = '#0f0f1a';
+            nextContext.fillRect(0, 0, nextCanvas.width, nextCanvas.height);
+            
+            const nextPiece = PIECES[nextPieceType];
+            // Centra il pezzo nel box di anteprima 4x4
+            const nMatrix = nextPiece.matrix;
+            const xOff = (4 - nMatrix[0].length) / 2;
+            const yOff = (4 - nMatrix.length) / 2;
+            
+            // Crea una matrice temporanea con il corretto colorIndex
+            const tempMatrix = nMatrix.map(row => 
+                row.map(val => val !== 0 ? PIECE_TYPES.indexOf(nextPieceType) + 1 : 0)
+            );
+
+            drawMatrix(tempMatrix, {x: xOff, y: yOff}, nextContext);
+        }
+
+        const arena = createMatrix(10, 20);
+
+        const player = {
+            pos: {x: 0, y: 0},
+            matrix: null,
+            colorIndex: 0
+        };
+
+        let nextPieceType = null;
+
+        function playerDrop() {
+            player.pos.y++;
+            if (collide(arena, player)) {
+                player.pos.y--;
+                merge(arena, player);
+                playerReset();
+                arenaSweep();
+                updateScore();
+            }
+            dropCounter = 0;
+        }
+
+        function playerInstantDrop() {
+            while(!collide(arena, player)) {
+                player.pos.y++;
+            }
+            player.pos.y--;
+            merge(arena, player);
+            playerReset();
+            arenaSweep();
+            updateScore();
+            dropCounter = 0;
+        }
+
+        function playerMove(offset) {
+            player.pos.x += offset;
+            if (collide(arena, player)) {
+                player.pos.x -= offset;
+            }
+        }
+
+        function playerReset() {
+            if (nextPieceType === null) {
+                nextPieceType = PIECE_TYPES[PIECE_TYPES.length * Math.random() | 0];
+            }
+            
+            const type = nextPieceType;
+            const pieceData = PIECES[type];
+            const pIndex = PIECE_TYPES.indexOf(type) + 1;
+            
+            // Applica l'indice di colore corretto alla matrice del giocatore
+            player.matrix = pieceData.matrix.map(row => 
+                row.map(val => val !== 0 ? pIndex : 0)
+            );
+            player.colorIndex = pIndex;
+            
+            nextPieceType = PIECE_TYPES[PIECE_TYPES.length * Math.random() | 0];
+            
+            player.pos.y = 0;
+            player.pos.x = (arena[0].length / 2 | 0) - (player.matrix[0].length / 2 | 0);
+            
+            if (collide(arena, player)) {
+                // Game Over
+                arena.forEach(row => row.fill(0));
+                document.getElementById('overlay-text').innerText = "GAME OVER";
+                document.getElementById('start-btn').innerText = "RIPROVA";
+                document.getElementById('game-overlay').style.display = 'flex';
+                gameRunning = false;
+            }
+            
+            drawNext();
+        }
+
+        function playerRotate(dir) {
+            const pos = player.pos.x;
+            let offset = 1;
+            rotate(player.matrix, dir);
+            while (collide(arena, player)) {
+                player.pos.x += offset;
+                offset = -(offset + (offset > 0 ? 1 : -1));
+                if (offset > player.matrix[0].length) {
+                    rotate(player.matrix, -dir);
+                    player.pos.x = pos;
+                    return;
+                }
+            }
+        }
+
+        function arenaSweep() {
+            let rowCount = 1;
+            outer: for (let y = arena.length - 1; y > 0; --y) {
+                for (let x = 0; x < arena[y].length; ++x) {
+                    if (arena[y][x] === 0) {
+                        continue outer;
+                    }
+                }
+                const row = arena.splice(y, 1)[0].fill(0);
+                arena.unshift(row);
+                ++y;
+
+                score += rowCount * 10;
+                lines += 1;
+                rowCount *= 2;
+            }
+        }
+
+        let dropCounter = 0;
+        let dropInterval = 1000;
+        let lastTime = 0;
+        let score = 0;
+        let lines = 0;
+        let gameRunning = false;
+
+        function update(time = 0) {
+            if (!gameRunning) return;
+            
+            const deltaTime = time - lastTime;
+            lastTime = time;
+
+            dropCounter += deltaTime;
+            if (dropCounter > dropInterval) {
+                playerDrop();
+            }
+
+            draw();
+            requestAnimationFrame(update);
+        }
+
+        function updateScore() {
+            document.getElementById('score-board').innerText = score;
+            document.getElementById('lines-count').innerText = lines;
+            
+            // Aumenta la velocità in base alle linee cancellate
+            dropInterval = Math.max(100, 1000 - (lines * 50));
+        }
+
+        document.addEventListener('keydown', event => {
+            if (!gameRunning) return;
+            
+            if (event.keyCode === 37) {
+                playerMove(-1);
+            } else if (event.keyCode === 39) {
+                playerMove(1);
+            } else if (event.keyCode === 40) {
+                playerDrop();
+            } else if (event.keyCode === 38) {
+                playerRotate(1);
+            } else if (event.keyCode === 32) {
+                playerInstantDrop();
+            }
+        });
+
+        document.getElementById('start-btn').addEventListener('click', () => {
+            document.getElementById('game-overlay').style.display = 'none';
+            score = 0;
+            lines = 0;
+            updateScore();
+            arena.forEach(row => row.fill(0));
+            gameRunning = true;
+            nextPieceType = null;
+            playerReset();
+            lastTime = performance.now();
+            update();
+        });
+
+        // Primo rendering statico
+        draw();
+    </script>
+</body>
+</html>
